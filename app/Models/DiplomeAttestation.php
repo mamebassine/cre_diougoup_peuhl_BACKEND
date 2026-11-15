@@ -52,14 +52,14 @@ class DiplomeAttestation extends Model
     ];
 
     /**
-     * Conversion automatique des dates.
+     * Conversion des dates (envoyées au format AAAA-MM-JJ).
      */
     protected $casts = [
-        'date_naissance' => 'date',
-        'date_demande' => 'date',
-        'date_validation' => 'date',
-        'date_delivrance' => 'date',
-        'date_retrait' => 'date',
+        'date_naissance' => 'date:Y-m-d',
+        'date_demande' => 'date:Y-m-d',
+        'date_validation' => 'date:Y-m-d',
+        'date_delivrance' => 'date:Y-m-d',
+        'date_retrait' => 'date:Y-m-d',
     ];
 
     /**

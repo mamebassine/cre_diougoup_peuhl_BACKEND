@@ -85,10 +85,10 @@ Route::prefix('auth')->group(function () {
         ]);
 
 
-Route::put('/profile', [
-    AuthController::class,
-    'updateProfile'
-]);
+        Route::put('/profile', [
+            AuthController::class,
+            'updateProfile'
+        ]);
 
 
         Route::post('/logout', [
@@ -96,34 +96,34 @@ Route::put('/profile', [
             'logout'
         ]);
 
-/*
-|--------------------------------------------------------------------------
-| NOTIFICATIONS
-|--------------------------------------------------------------------------
-*/
+        /*
+        |--------------------------------------------------------------------------
+        | NOTIFICATIONS
+        |--------------------------------------------------------------------------
+        */
 
-Route::get('/notifications', [
-    NotificationController::class,
-    'index'
-]);
+        Route::get('/notifications', [
+            NotificationController::class,
+            'index'
+        ]);
 
-Route::get('/notifications/unread', [
-    NotificationController::class,
-    'unread'
-]);
+        Route::get('/notifications/unread', [
+            NotificationController::class,
+            'unread'
+        ]);
 
-Route::put('/notifications/{id}/read', [
-    NotificationController::class,
-    'markAsRead'
-]);
+        Route::put('/notifications/{id}/read', [
+            NotificationController::class,
+            'markAsRead'
+        ]);
 
-Route::put('/notifications/read-all', [
-    NotificationController::class,
-    'markAllAsRead'
-]);
+        Route::put('/notifications/read-all', [
+            NotificationController::class,
+            'markAllAsRead'
+        ]);
 
-Route::delete('/notifications/{id}', [NotificationController::class, 'destroy']);
-Route::delete('/notifications', [NotificationController::class, 'destroyAll']);
+        Route::delete('/notifications/{id}', [NotificationController::class, 'destroy']);
+        Route::delete('/notifications', [NotificationController::class, 'destroyAll']);
 
         /*
         |--------------------------------------------------------------------------
@@ -308,83 +308,88 @@ Route::delete('/notifications', [NotificationController::class, 'destroyAll']);
         });
 
 
+        /*
+        |--------------------------------------------------------------------------
+        | DIPLÔMES / ATTESTATIONS
+        |--------------------------------------------------------------------------
+        */
+
+        // =====================================================
+        // APPRENANT
+        // =====================================================
+
+        Route::middleware('role:apprenant')->group(function () {
+
+            // Envoyer une demande de diplôme ou d'attestation
+            Route::post('/diplomes/demande', [
+                DiplomeAttestationController::class,
+                'demande'
+            ]);
+
+            // Consulter ses propres demandes
+            Route::get('/diplomes/mes-demandes', [
+                DiplomeAttestationController::class,
+                'mesDemandes'
+            ]);
+
+            // Informations pour préremplir le formulaire de demande
+            Route::get('/diplomes/pre-remplissage', [
+                DiplomeAttestationController::class,
+                'preRemplissage'
+            ]);
+
+            // Modifier sa propre demande (seulement si elle est en attente)
+            Route::put('/diplomes/{id}/modifier-demande', [
+                DiplomeAttestationController::class,
+                'modifierDemande'
+            ]);
+
+        });
 
 
+        // =====================================================
+        // ADMIN / GESTIONNAIRE
+        // =====================================================
 
-/*
-|--------------------------------------------------------------------------
-| DIPLÔMES / ATTESTATIONS
-|--------------------------------------------------------------------------
-*/
+        Route::middleware('role:admin,gestionnaire')->group(function () {
 
-// =====================================================
-// APPRENANT
-// =====================================================
+            // Consulter toutes les demandes
+            Route::get('/diplomes', [
+                DiplomeAttestationController::class,
+                'index'
+            ]);
 
-Route::middleware('role:apprenant')->group(function () {
+            // Créer directement un document
+            Route::post('/diplomes', [
+                DiplomeAttestationController::class,
+                'store'
+            ]);
 
-    // Envoyer une demande de diplôme ou d'attestation
-    Route::post('/diplomes/demande', [
-        DiplomeAttestationController::class,
-        'demande'
-    ]);
+            // Consulter les détails d'une demande
+            Route::get('/diplomes/{id}', [
+                DiplomeAttestationController::class,
+                'show'
+            ]);
 
-    // Consulter ses propres demandes
-    Route::get('/diplomes/mes-demandes', [
-        DiplomeAttestationController::class,
-        'mesDemandes'
-    ]);
+            // Valider ou refuser une demande
+            Route::put('/diplomes/{id}', [
+                DiplomeAttestationController::class,
+                'update'
+            ]);
 
-});
+            // Enregistrer le retrait physique du document
+            Route::put('/diplomes/{id}/retrait', [
+                DiplomeAttestationController::class,
+                'marquerRetrait'
+            ]);
 
+            // Supprimer une demande
+            Route::delete('/diplomes/{id}', [
+                DiplomeAttestationController::class,
+                'destroy'
+            ]);
 
-// =====================================================
-// ADMIN / GESTIONNAIRE
-// =====================================================
-
-Route::middleware('role:admin,gestionnaire')->group(function () {
-
-    // Consulter toutes les demandes
-    Route::get('/diplomes', [
-        DiplomeAttestationController::class,
-        'index'
-    ]);
-
-    // Créer directement un document
-    Route::post('/diplomes', [
-        DiplomeAttestationController::class,
-        'store'
-    ]);
-
-    // Consulter les détails d'une demande
-    Route::get('/diplomes/{id}', [
-        DiplomeAttestationController::class,
-        'show'
-    ]);
-
-    // Valider ou refuser une demande
-    Route::put('/diplomes/{id}', [
-        DiplomeAttestationController::class,
-        'update'
-    ]);
-
-    // Enregistrer le retrait physique du document
-    Route::put('/diplomes/{id}/retrait', [
-        DiplomeAttestationController::class,
-        'marquerRetrait'
-    ]);
-
-    // Supprimer une demande
-    Route::delete('/diplomes/{id}', [
-        DiplomeAttestationController::class,
-        'destroy'
-    ]);
-
-});
-
-
-
-
+        });
 
 
         /*
