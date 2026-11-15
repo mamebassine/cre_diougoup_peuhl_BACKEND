@@ -15,19 +15,35 @@ class GeneralNotification extends Notification
     protected string $type;
     protected ?string $statut;
     protected ?object $inscription;
+    protected ?string $cheminLien;
+    protected ?string $texteLien;
 
+    /**
+     * @param string      $titre        Titre de la notification
+     * @param string      $message      Message de la notification
+     * @param string      $type         Type (info, inscription...)
+     * @param string|null $statut       Statut de l'inscription (Valide, Refuse, En attente)
+     *                                  À renseigner seulement quand le STATUT change.
+     * @param object|null $inscription  Inscription concernée (pour afficher la formation)
+     * @param string|null $cheminLien   Chemin du bouton dans le site (ex. /espace-apprenant/diplomes)
+     * @param string|null $texteLien    Texte du bouton
+     */
     public function __construct(
         string $titre,
         string $message,
         string $type = 'info',
         ?string $statut = null,
-        ?object $inscription = null
+        ?object $inscription = null,
+        ?string $cheminLien = null,
+        ?string $texteLien = null
     ) {
         $this->titre = $titre;
         $this->message = $message;
         $this->type = $type;
         $this->statut = $statut;
         $this->inscription = $inscription;
+        $this->cheminLien = $cheminLien;
+        $this->texteLien = $texteLien;
     }
 
     public function via(object $notifiable): array
@@ -82,6 +98,9 @@ class GeneralNotification extends Notification
                 ?? null;
         }
 
+        // Horaire choisi par l'apprenant.
+        $horaire = $this->inscription?->horaire;
+
         // Personnaliser le sujet et le message selon le statut.
         if ($this->type === 'inscription') {
             switch ($this->statut) {
@@ -122,6 +141,29 @@ class GeneralNotification extends Notification
             ];
         }
 
+        // Bouton d'accès au site.
+        $urlSite = rtrim(
+            (string) env('FRONTEND_URL', 'http://localhost:5173'),
+            '/'
+        );
+
+        $urlBouton = null;
+        $texteBouton = null;
+
+        if (
+            $this->type === 'inscription'
+            && $this->statut === 'Valide'
+        ) {
+            // Inscription validée : lien de connexion.
+            $urlBouton = $urlSite;
+            $texteBouton = 'Se connecter à mon espace';
+
+        } elseif ($this->cheminLien && $this->texteLien) {
+            // Bouton personnalisé (ex. formation terminée).
+            $urlBouton = $urlSite . '/' . ltrim($this->cheminLien, '/');
+            $texteBouton = $this->texteLien;
+        }
+
         // Matricule de l'apprenant.
         $matricule = $apprenant?->matricule;
 
@@ -135,11 +177,14 @@ class GeneralNotification extends Notification
                 'type' => $this->type,
                 'statut' => $this->statut,
                 'nomFormation' => $nomFormation,
+                'horaire' => $horaire,
                 'matricule' => $matricule,
                 'messageAccueil' => $messageAccueil,
+                'urlBouton' => $urlBouton,
+                'texteBouton' => $texteBouton,
                 'adresseCentre' => 'Boston, Sénégal',
                 'telephoneCentre' => '+221 77 106 51 56',
-                'emailCentre' => 'bassinan13@gmail.com',
+                'emailCentre' => 'bassinen13@gmail.com',
             ]);
     }
 }

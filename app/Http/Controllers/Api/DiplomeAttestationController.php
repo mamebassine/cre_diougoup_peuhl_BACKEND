@@ -32,6 +32,8 @@ class DiplomeAttestationController extends Controller
     /**
      * Informations pour préremplir le formulaire de demande.
      * Utilisé par l'apprenant connecté.
+     *
+     * Seules les formations TERMINÉES sont proposées.
      */
     public function preRemplissage()
     {
@@ -59,13 +61,8 @@ class DiplomeAttestationController extends Controller
             ->latest()
             ->first();
 
-        // Formations dont l'inscription est validée.
-        $formations = Inscription::with('formation')
-            ->where('apprenant_id', $apprenant->id)
-            ->where('statut', 'Valide')
-            ->latest('date_inscription')
-            ->get()
-            ->filter(fn ($inscription) => $inscription->formation)
+        // Formations validées ET terminées.
+        $formations = $this->inscriptionsTerminees($apprenant)
             ->map(fn ($inscription) => [
                 'inscription_id' => $inscription->id,
                 'formation' => $inscription->formation->nom,
@@ -75,9 +72,13 @@ class DiplomeAttestationController extends Controller
             ])
             ->values();
 
+        $raison = $this->raisonBlocage($apprenant);
+
         return response()->json([
             'success' => true,
             'data' => [
+                'peut_faire_demande' => $raison === null,
+                'raison_blocage' => $raison,
                 'prenom' => $user->prenom,
                 'nom' => $user->nom,
                 'date_naissance' => optional($apprenant->date_naissance)->format('Y-m-d'),
@@ -93,6 +94,11 @@ class DiplomeAttestationController extends Controller
     /**
      * Un apprenant soumet une demande de diplôme ou d'attestation.
      * La lettre de demande PDF est générée automatiquement.
+     *
+     * Règles :
+     * - la formation doit être terminée ;
+     * - une seule demande par apprenant (il peut en refaire une
+     *   uniquement si ses demandes précédentes ont été refusées).
      */
     public function demande(Request $request)
     {
@@ -131,6 +137,35 @@ class DiplomeAttestationController extends Controller
             ], 404);
         }
 
+        $raison = $this->raisonBlocage($apprenant);
+
+        // Une seule demande par apprenant
+        if ($raison === 'demande_existante') {
+            return response()->json([
+                'success' => false,
+                'message' => "Vous avez déjà effectué une demande. Vous ne pouvez pas en envoyer une autre, mais vous pouvez télécharger votre document dès qu'il est validé."
+            ], 422);
+        }
+
+        // La formation doit être terminée
+        if ($raison === 'formation_non_terminee') {
+            return response()->json([
+                'success' => false,
+                'message' => "Votre formation n'est pas encore terminée. Vous pourrez demander votre diplôme dès que l'administration l'aura marquée comme terminée."
+            ], 422);
+        }
+
+        // La formation choisie doit être l'une des formations terminées
+        $formationTerminee = $this->inscriptionsTerminees($apprenant)
+            ->contains(fn ($inscription) => $inscription->formation->nom === $validated['formation']);
+
+        if (!$formationTerminee) {
+            return response()->json([
+                'success' => false,
+                'message' => "La formation choisie n'est pas terminée."
+            ], 422);
+        }
+
         $validated['apprenant_id'] = $apprenant->id;
         $validated['date_demande'] = now()->toDateString();
         $validated['statut'] = 'en_attente';
@@ -159,6 +194,7 @@ class DiplomeAttestationController extends Controller
 
     /**
      * Liste des demandes de l'apprenant connecté.
+     * Indique aussi s'il peut faire une nouvelle demande.
      */
     public function mesDemandes()
     {
@@ -185,9 +221,13 @@ class DiplomeAttestationController extends Controller
             ->latest()
             ->get();
 
+        $raison = $this->raisonBlocage($apprenant);
+
         return response()->json([
             'success' => true,
-            'data' => $demandes
+            'data' => $demandes,
+            'peut_faire_demande' => $raison === null,
+            'raison_blocage' => $raison,
         ]);
     }
 
@@ -508,6 +548,54 @@ class DiplomeAttestationController extends Controller
             'success' => true,
             'message' => 'Demande supprimée avec succès.'
         ]);
+    }
+
+    /**
+     * Inscriptions validées dont la formation est terminée.
+     * Seules celles-ci donnent droit à une demande de diplôme.
+     */
+    private function inscriptionsTerminees(Apprenant $apprenant)
+    {
+        return Inscription::with('formation')
+            ->where('apprenant_id', $apprenant->id)
+            ->where('statut', 'Valide')
+            ->where('etat_formation', 'Terminée')
+            ->latest('date_inscription')
+            ->get()
+            ->filter(fn ($inscription) => $inscription->formation)
+            ->values();
+    }
+
+    /**
+     * Vrai si l'apprenant a déjà une demande active
+     * (en attente, validée ou retirée).
+     * Les demandes refusées ne comptent pas : il peut en refaire une.
+     */
+    private function aDejaUneDemande(Apprenant $apprenant): bool
+    {
+        return DiplomeAttestation::where('apprenant_id', $apprenant->id)
+            ->whereIn('statut', ['en_attente', 'valide', 'retire'])
+            ->exists();
+    }
+
+    /**
+     * Raison pour laquelle l'apprenant ne peut pas faire de demande,
+     * ou null s'il peut en faire une.
+     *
+     * - demande_existante : il a déjà une demande
+     * - formation_non_terminee : aucune formation marquée "Terminée"
+     */
+    private function raisonBlocage(Apprenant $apprenant): ?string
+    {
+        if ($this->aDejaUneDemande($apprenant)) {
+            return 'demande_existante';
+        }
+
+        if ($this->inscriptionsTerminees($apprenant)->isEmpty()) {
+            return 'formation_non_terminee';
+        }
+
+        return null;
     }
 
     /**

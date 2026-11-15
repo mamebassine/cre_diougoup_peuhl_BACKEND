@@ -130,6 +130,17 @@
                                         ">
                                             {{ $nomFormation }}
                                         </p>
+
+                                        @if(!empty($horaire))
+                                            <p style="
+                                                margin: 10px 0 0;
+                                                font-size: 13px;
+                                                color: #555555;
+                                            ">
+                                                <strong>Horaire choisi :</strong>
+                                                {{ $horaire }}
+                                            </p>
+                                        @endif
                                     </td>
                                 </tr>
                             </table>
@@ -184,6 +195,47 @@
                                     {{ $ligne }}
                                 </p>
                             @endforeach
+                        @endif
+
+                        <!-- Bouton d'accès au site -->
+                        @if(!empty($urlBouton) && !empty($texteBouton))
+                            <table role="presentation" cellspacing="0" cellpadding="0"
+                                   style="margin: 28px auto 0;">
+                                <tr>
+                                    <td align="center"
+                                        style="
+                                            background-color: #2E7D32;
+                                            border-radius: 8px;
+                                        ">
+                                        <a href="{{ $urlBouton }}"
+                                           style="
+                                               display: inline-block;
+                                               padding: 14px 28px;
+                                               color: #ffffff;
+                                               font-size: 15px;
+                                               font-weight: bold;
+                                               text-decoration: none;
+                                           ">
+                                            {{ $texteBouton }}
+                                        </a>
+                                    </td>
+                                </tr>
+                            </table>
+
+                            <p style="
+                                margin: 14px 0 0;
+                                text-align: center;
+                                font-size: 12px;
+                                line-height: 1.6;
+                                color: #8a94a3;
+                            ">
+                                Si le bouton ne fonctionne pas, copiez ce lien
+                                dans votre navigateur :<br>
+                                <a href="{{ $urlBouton }}"
+                                   style="color: #3B5998; word-break: break-all;">
+                                    {{ $urlBouton }}
+                                </a>
+                            </p>
                         @endif
 
                         <p style="

@@ -269,7 +269,9 @@ class InscriptionController extends Controller
                         $nomApprenant .
                             ' demande une inscription à la formation ' .
                             $nomFormation . '.',
-                        'inscription'
+                        'inscription',
+                        null,
+                        $inscription
                     )
                 );
             } catch (\Throwable $e) {
@@ -277,6 +279,130 @@ class InscriptionController extends Controller
                 report($e);
             }
         }
+    }
+
+    /**
+     * =========================================================
+     * NOTIFIER L'APPRENANT
+     * =========================================================
+     *
+     * @param string|null $statut      À renseigner seulement quand le
+     *                                 STATUT de l'inscription change.
+     * @param string|null $cheminLien  Chemin du bouton dans l'email.
+     * @param string|null $texteLien   Texte du bouton dans l'email.
+     */
+    private function notifierApprenant(
+        Inscription $inscription,
+        string $titre,
+        string $message,
+        ?string $statut = null,
+        ?string $cheminLien = null,
+        ?string $texteLien = null
+    ): void {
+        $inscription->loadMissing([
+            'apprenant.user',
+            'formation'
+        ]);
+
+        $apprenantUser = $inscription->apprenant?->user;
+
+        if (!$apprenantUser) {
+            return;
+        }
+
+        try {
+            $apprenantUser->notify(
+                new GeneralNotification(
+                    $titre,
+                    $message,
+                    'inscription',
+                    $statut,
+                    $inscription,
+                    $cheminLien,
+                    $texteLien
+                )
+            );
+        } catch (\Throwable $e) {
+            // La mise à jour reste enregistrée même si la
+            // notification rencontre une erreur.
+            report($e);
+        }
+    }
+
+    /**
+     * Nom de la formation d'une inscription.
+     */
+    private function nomFormation(Inscription $inscription): string
+    {
+        $inscription->loadMissing('formation');
+
+        return $inscription->formation?->titre
+            ?? $inscription->formation?->nom
+            ?? 'Formation';
+    }
+
+    /**
+     * Message envoyé à l'apprenant quand le STATUT de son
+     * inscription change.
+     *
+     * @return array{0: string, 1: string} [titre, message]
+     */
+    private function messageStatut(Inscription $inscription): array
+    {
+        $formation = $this->nomFormation($inscription);
+
+        return match ($inscription->statut) {
+            'Valide' => [
+                'Inscription validée',
+                'Votre inscription à la formation ' . $formation .
+                    ' est validée. Vous pouvez venir suivre les cours (horaire : ' .
+                    $inscription->horaire .
+                    '). Connectez-vous à votre espace pour suivre votre formation.',
+            ],
+
+            'Refuse' => [
+                'Inscription refusée',
+                'Votre demande d’inscription à la formation ' . $formation .
+                    ' n’a pas été retenue. Contactez le centre pour plus d’informations.',
+            ],
+
+            default => [
+                'Inscription en attente',
+                'Votre inscription à la formation ' . $formation .
+                    ' est en attente de validation.',
+            ],
+        };
+    }
+
+    /**
+     * Message envoyé à l'apprenant quand l'ÉTAT de sa formation
+     * change. Retourne null s'il n'y a rien à envoyer.
+     *
+     * @return array{0: string, 1: string, 2: string|null, 3: string|null}|null
+     *         [titre, message, chemin du bouton, texte du bouton]
+     */
+    private function messageEtatFormation(Inscription $inscription): ?array
+    {
+        $formation = $this->nomFormation($inscription);
+
+        return match ($inscription->etat_formation) {
+            'En cours' => [
+                'Formation en cours',
+                'Votre formation ' . $formation . ' a commencé. Bon courage !',
+                null,
+                null,
+            ],
+
+            'Terminée' => [
+                'Formation terminée',
+                'Félicitations ! Votre formation ' . $formation .
+                    ' est terminée. Vous pouvez maintenant demander votre diplôme ou votre attestation dans « Mes diplômes et attestations ».',
+                '/espace-apprenant/diplomes',
+                'Demander mon diplôme',
+            ],
+
+            default => null,
+        };
     }
 
     /**
@@ -598,7 +724,8 @@ class InscriptionController extends Controller
 
             DB::commit();
 
-            // NOTIFICATION : informer le nouvel apprenant.
+            // NOTIFICATION : informer le nouvel apprenant
+            // (email avec bouton de connexion).
             try {
                 $nomFormation = $formation->titre
                     ?? $formation->nom
@@ -610,7 +737,8 @@ class InscriptionController extends Controller
                         'Votre compte a été créé et vous avez été inscrit à la formation ' .
                             $nomFormation . '.',
                         'inscription',
-                        'Valide'
+                        'Valide',
+                        $inscription
                     )
                 );
             } catch (\Throwable $e) {
@@ -737,36 +865,62 @@ class InscriptionController extends Controller
 
             $data['created_by'] = $user->id;
 
-            // Garder l'ancien statut pour vérifier s'il a changé.
+            // Garder les anciennes valeurs pour détecter les changements.
             $ancienStatut = $inscription->statut;
+            $ancienEtat = $inscription->etat_formation;
+
+            // L'état de la formation ne peut passer à "En cours" ou
+            // "Terminée" que si l'inscription est validée.
+            $nouveauStatut = $data['statut'] ?? $ancienStatut;
+
+            if (
+                isset($data['etat_formation']) &&
+                $data['etat_formation'] !== $ancienEtat &&
+                in_array($data['etat_formation'], ['En cours', 'Terminée']) &&
+                $nouveauStatut !== 'Valide'
+            ) {
+                return response()->json([
+                    'message' =>
+                        'L’inscription doit d’abord être validée avant de passer la formation à « ' .
+                        $data['etat_formation'] . ' ».'
+                ], 422);
+            }
 
             $inscription->update($data);
 
-            // NOTIFICATION : prévenir l'apprenant si le statut change.
+            // NOTIFICATION : le statut de l'inscription a changé.
             if (
                 isset($data['statut']) &&
                 $ancienStatut !== $inscription->statut
             ) {
-                $inscription->loadMissing('apprenant.user');
+                [$titre, $message] = $this->messageStatut($inscription);
 
-                $apprenantUser = $inscription->apprenant?->user;
+                $this->notifierApprenant(
+                    $inscription,
+                    $titre,
+                    $message,
+                    $inscription->statut
+                );
+            }
 
-                if ($apprenantUser) {
-                    try {
-                        $apprenantUser->notify(
-                            new GeneralNotification(
-                                'Mise à jour de votre inscription',
-                                'Le statut de votre inscription est maintenant : ' .
-                                    $inscription->statut . '.',
-                                'inscription',
-                                $inscription->statut
-                            )
-                        );
-                    } catch (\Throwable $e) {
-                        // La mise à jour reste enregistrée même si la
-                        // notification rencontre une erreur.
-                        report($e);
-                    }
+            // NOTIFICATION : l'état de la formation a changé.
+            if (
+                isset($data['etat_formation']) &&
+                $ancienEtat !== $inscription->etat_formation
+            ) {
+                $notification = $this->messageEtatFormation($inscription);
+
+                if ($notification) {
+                    [$titre, $message, $chemin, $texteLien] = $notification;
+
+                    $this->notifierApprenant(
+                        $inscription,
+                        $titre,
+                        $message,
+                        null,
+                        $chemin,
+                        $texteLien
+                    );
                 }
             }
 
