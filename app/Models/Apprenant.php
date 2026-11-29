@@ -50,6 +50,24 @@ class Apprenant extends Model
 
 
     /**
+     * Le statut de l'apprenant est celui de sa dernière inscription.
+     */
+    protected $appends = ['statut'];
+
+
+    public function getStatutAttribute()
+    {
+        $inscriptions = $this->relationLoaded('inscriptions')
+            ? $this->inscriptions
+            : $this->inscriptions()->get();
+
+        $derniere = $inscriptions->sortByDesc('id')->first();
+
+        return $derniere?->statut ?? 'En attente';
+    }
+
+
+    /**
      * Un apprenant appartient à un utilisateur.
      */
     public function user()

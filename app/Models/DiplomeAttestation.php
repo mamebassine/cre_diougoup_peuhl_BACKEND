@@ -31,7 +31,6 @@ class DiplomeAttestation extends Model
         'formation',
         'duree_formation',
         'periode_formation',
-        'module_suivi',
         'annee_academique',
 
         // Informations de la demande

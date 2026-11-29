@@ -8,6 +8,8 @@ use App\Http\Controllers\Api\DiplomeAttestationController;
 use App\Http\Controllers\Api\BoiteIdeeController;
 use App\Http\Controllers\Api\FormationController;
 use App\Http\Controllers\Api\InscriptionController;
+use App\Http\Controllers\Api\ActualiteController;
+
 
 use App\Http\Controllers\Api\NotificationController;
 
@@ -48,6 +50,27 @@ Route::prefix('auth')->group(function () {
         FormationController::class,
         'show'
     ]);
+
+
+/*
+    |--------------------------------------------------------------------------
+    | ACTUALITÉS PUBLIQUES
+    |--------------------------------------------------------------------------
+    |
+    | Visibles par tous les visiteurs du site (articles publiés seulement).
+    |
+    */
+
+    Route::get('/actualites', [
+        ActualiteController::class,
+        'index'
+    ]);
+
+    Route::get('/actualites/{id}', [
+        ActualiteController::class,
+        'show'
+    ]);
+
 
 
     /*
@@ -442,6 +465,45 @@ Route::prefix('auth')->group(function () {
             ]);
 
         });
+
+
+/*
+        |--------------------------------------------------------------------------
+        | ACTUALITÉS (GESTION)
+        |--------------------------------------------------------------------------
+        */
+
+        // Admin / Gestionnaire
+
+        Route::middleware('role:admin,gestionnaire')->group(function () {
+
+            // Toutes les actualités, y compris les brouillons
+            Route::get('/gestion-actualites', [
+                ActualiteController::class,
+                'indexAdmin'
+            ]);
+
+            // Créer une actualité
+            Route::post('/actualites', [
+                ActualiteController::class,
+                'store'
+            ]);
+
+            // Modifier une actualité
+            Route::put('/actualites/{id}', [
+                ActualiteController::class,
+                'update'
+            ]);
+
+            // Supprimer une actualité
+            Route::delete('/actualites/{id}', [
+                ActualiteController::class,
+                'destroy'
+            ]);
+
+        });
+
+
 
 
     });

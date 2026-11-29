@@ -114,7 +114,6 @@ class DiplomeAttestationController extends Controller
             'formation' => 'required|string|max:255',
             'duree_formation' => 'nullable|string|max:255',
             'periode_formation' => 'nullable|string|max:255',
-            'module_suivi' => 'nullable|string|max:255',
             'annee_academique' => 'nullable|string|max:255',
             'lieu_demande' => 'nullable|string|max:255',
         ]);
@@ -279,7 +278,6 @@ class DiplomeAttestationController extends Controller
             'formation' => 'required|string|max:255',
             'duree_formation' => 'nullable|string|max:255',
             'periode_formation' => 'nullable|string|max:255',
-            'module_suivi' => 'nullable|string|max:255',
             'annee_academique' => 'nullable|string|max:255',
             'lieu_demande' => 'nullable|string|max:255',
         ]);
@@ -321,7 +319,6 @@ class DiplomeAttestationController extends Controller
             'formation' => 'required|string|max:255',
             'duree_formation' => 'nullable|string|max:255',
             'periode_formation' => 'nullable|string|max:255',
-            'module_suivi' => 'nullable|string|max:255',
             'annee_academique' => 'nullable|string|max:255',
             'numero_document' => [
                 'required',
