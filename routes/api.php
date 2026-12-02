@@ -12,6 +12,12 @@ use App\Http\Controllers\Api\ActualiteController;
 
 
 use App\Http\Controllers\Api\NotificationController;
+use App\Http\Controllers\ImpactStatistiqueController;
+use App\Http\Controllers\StatistiqueSiteController;
+use App\Http\Controllers\ImpactAnneeController;
+use App\Http\Controllers\Api\GalerieController;
+use App\Http\Controllers\Api\UserController;
+use App\Http\Controllers\AdminStatistiqueController;
 
 Route::prefix('auth')->group(function () {
 
@@ -50,7 +56,7 @@ Route::prefix('auth')->group(function () {
         FormationController::class,
         'show'
     ]);
-
+    Route::get('/statistiques-site', [ImpactStatistiqueController::class, 'index']);
 
 /*
     |--------------------------------------------------------------------------
@@ -92,8 +98,14 @@ Route::prefix('auth')->group(function () {
         'inscriptionPublique'
     ]);
 
+Route::get('/impact', [ImpactStatistiqueController::class, 'index']);
+Route::get('/statistiques-site', [StatistiqueSiteController::class, 'index']);
+Route::get('/galeries', [GalerieController::class, 'index']);
 
-    /*
+
+
+
+/*
     |--------------------------------------------------------------------------
     | ROUTES PROTEGEES JWT
     |--------------------------------------------------------------------------
@@ -412,6 +424,11 @@ Route::prefix('auth')->group(function () {
                 'destroy'
             ]);
 
+
+            Route::put('/impact', [ImpactStatistiqueController::class, 'update']);
+            Route::get('/impact/annees', [ImpactAnneeController::class, 'index']);
+            Route::put('/impact/annees', [ImpactAnneeController::class, 'update']);
+
         });
 
 
@@ -501,9 +518,68 @@ Route::prefix('auth')->group(function () {
                 'destroy'
             ]);
 
+
+
+                    /*
+        |--------------------------------------------------------------------------
+        | GALERIE (GESTION)
+        |--------------------------------------------------------------------------
+        */
+
+        Route::middleware('role:admin,gestionnaire')->group(function () {
+
+            Route::get('/gestion-galeries', [GalerieController::class, 'indexAdmin']);
+            Route::post('/galeries', [GalerieController::class, 'store']);
+            Route::put('/galeries/{id}', [GalerieController::class, 'update']);
+            Route::delete('/galeries/{id}', [GalerieController::class, 'destroy']);
+
         });
 
+        });
 
+/*
+|--------------------------------------------------------------------------
+| STATISTIQUES DU TABLEAU DE BORD
+|--------------------------------------------------------------------------
+*/
+
+Route::middleware('role:admin,gestionnaire')->group(function () {
+
+    Route::get('/admin/statistiques', [
+        AdminStatistiqueController::class,
+        'index'
+    ]);
+
+});
+
+/*
+|--------------------------------------------------------------------------
+| GESTION DES UTILISATEURS
+|--------------------------------------------------------------------------
+*/
+
+// Réservé à l'administrateur
+Route::middleware('role:admin')->group(function () {
+
+    // Liste et recherche des utilisateurs
+    Route::get('/users', [UserController::class, 'index']);
+
+    // Consulter un utilisateur
+    Route::get('/users/{id}', [UserController::class, 'show']);
+
+    // Ajouter un utilisateur
+    Route::post('/users', [UserController::class, 'store']);
+
+    // Modifier un utilisateur
+    Route::put('/users/{id}', [UserController::class, 'update']);
+
+    // Activer ou désactiver un compte
+    Route::put('/users/{id}/toggle-status', [UserController::class, 'toggleStatus']);
+
+    // Supprimer un utilisateur
+    Route::delete('/users/{id}', [UserController::class, 'destroy']);
+
+});
 
 
     });

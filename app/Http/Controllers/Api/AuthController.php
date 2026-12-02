@@ -279,11 +279,13 @@ public function updateProfile(Request $request)
 {
     $user = Auth::guard('api')->user();
 
-    if (!$user) {
-        return response()->json([
-            'message' => 'Utilisateur non connecté.'
-        ], 401);
-    }
+if (!$user) {
+    return response()->json([
+        'message' => 'Utilisateur non connecté.'
+    ], 401);
+}
+
+/** @var User $user */
 
     $request->validate([
         'nom' => ['sometimes', 'required', 'string', 'max:255'],
