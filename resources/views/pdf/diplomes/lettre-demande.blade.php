@@ -2,6 +2,7 @@
 <html lang="fr">
 <head>
     <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>Demande de diplôme ou attestation</title>
 
     @php
@@ -9,8 +10,22 @@
             ? 'Diplôme'
             : $demande->type_document;
 
+        $typeLower = mb_strtolower($typeDocument);
+
+        // "DEMANDE DE DIPLÔME" / "DEMANDE D'ATTESTATION"
+        $voyelle = preg_match('/^[aeiouyàâéèêëîïôùûh]/iu', $typeDocument);
+        $titreDemande = 'DEMANDE ' . ($voyelle ? "D'" : 'DE ') . mb_strtoupper($typeDocument);
+
         $dateDemande = \Carbon\Carbon::parse($demande->date_demande ?: now())->format('d/m/Y');
-        $dateNaissance = \Carbon\Carbon::parse($demande->date_naissance)->format('d/m/Y');
+        $dateNaissance = $demande->date_naissance
+            ? \Carbon\Carbon::parse($demande->date_naissance)->format('d/m/Y')
+            : 'Non renseignée';
+
+        // Destinataire (modèle papier)
+        $destinataire = 'Modou DIOUF';
+
+        // Module suivi (valeur par défaut : la formation)
+        $modules = $demande->modules ?? $demande->formation;
     @endphp
 
     <style>
@@ -22,7 +37,7 @@
             font-family: DejaVu Sans, sans-serif;
             font-size: 10px;
             color: #333333;
-            line-height: 1.5;
+            line-height: 1.45;
             margin: 0;
             padding: 0;
         }
@@ -37,7 +52,7 @@
         .header {
             background-color: #3B5998;
             color: #ffffff;
-            padding: 18px 45px;
+            padding: 14px 45px;
         }
 
         .header td {
@@ -61,17 +76,30 @@
             padding-left: 15px;
         }
 
-        .header-text .centre {
+        .header-text .ministere {
             font-size: 9px;
-            letter-spacing: 1px;
-            color: #dbe4f5;
+            font-weight: bold;
+            color: #ffffff;
             margin: 0;
         }
 
+        .header-text .direction {
+            font-size: 7.5px;
+            color: #dbe4f5;
+            margin: 1px 0 0 0;
+        }
+
+        .header-text .centre {
+            font-size: 9px;
+            letter-spacing: 0.5px;
+            color: #dbe4f5;
+            margin: 5px 0 0 0;
+        }
+
         .header-text .nom {
-            font-size: 18px;
+            font-size: 17px;
             font-weight: bold;
-            margin: 3px 0;
+            margin: 2px 0;
             color: #ffffff;
         }
 
@@ -89,21 +117,21 @@
         /* ================= CONTENU ================= */
 
         .content {
-            padding: 20px 45px 0 45px;
+            padding: 14px 45px 0 45px;
         }
 
         .date {
             text-align: right;
             font-size: 10px;
             color: #555555;
-            margin-bottom: 14px;
+            margin-bottom: 10px;
         }
 
         .document-title {
             background-color: #eef2f8;
             border-left: 5px solid #2E7D32;
-            padding: 11px 15px;
-            margin-bottom: 16px;
+            padding: 8px 15px;
+            margin-bottom: 8px;
         }
 
         .document-title .petit {
@@ -120,26 +148,59 @@
             margin: 0;
         }
 
+        .separateur {
+            border-top: 1px dashed #8a94a8;
+            margin: 8px 0 0 0;
+        }
+
+        /* ================= DESTINATAIRE ================= */
+
+        .destinataire {
+            margin: 12px 0 0 0;
+            text-align: right;
+        }
+
+        .destinataire .a {
+            font-size: 11px;
+            margin: 0;
+            color: #333333;
+        }
+
+        .destinataire .fonction {
+            font-size: 10.5px;
+            font-weight: bold;
+            margin: 2px 0 0 0;
+            color: #3B5998;
+        }
+
+        /* ================= OBJET ================= */
+
         .objet {
-            margin-bottom: 12px;
-            padding-bottom: 8px;
+            margin: 12px 0 10px 0;
+            padding-bottom: 6px;
             border-bottom: 1px solid #e3e8f0;
+            font-size: 11px;
         }
 
         .objet strong {
             color: #3B5998;
         }
 
+        .objet .objet-texte {
+            font-weight: bold;
+            color: #222222;
+        }
+
         p {
-            margin: 8px 0;
+            margin: 7px 0;
             text-align: justify;
         }
 
         /* ================= SECTIONS ================= */
 
         .section-title {
-            margin: 16px 0 6px 0;
-            padding: 6px 10px;
+            margin: 10px 0 5px 0;
+            padding: 5px 10px;
             background-color: #3B5998;
             color: #ffffff;
             font-size: 9.5px;
@@ -148,7 +209,7 @@
         }
 
         .info td {
-            padding: 6px 10px;
+            padding: 4px 10px;
             border-bottom: 1px solid #e8ecf3;
             vertical-align: top;
         }
@@ -167,7 +228,7 @@
         /* ================= SIGNATURE ================= */
 
         .signature-table {
-            margin-top: 18px;
+            margin-top: 12px;
         }
 
         .signature-table td {
@@ -178,19 +239,22 @@
             width: 230px;
             border: 1px solid #c9d3e6;
             border-radius: 6px;
-            padding: 10px 14px;
+            padding: 8px 14px;
             text-align: center;
         }
 
         .signature-title {
-            font-size: 9px;
+            font-size: 10px;
             font-weight: bold;
+            font-style: italic;
+            text-decoration: underline;
             color: #3B5998;
             margin: 0;
+            text-align: center;
         }
 
         .signature-space {
-            height: 42px;
+            height: 36px;
         }
 
         .signature-name {
@@ -199,6 +263,7 @@
             margin: 0;
             border-top: 1px dashed #aab4c8;
             padding-top: 5px;
+            text-align: center;
         }
 
         /* ================= PIED DE PAGE ================= */
@@ -219,10 +284,97 @@
         .footer strong {
             color: #3B5998;
         }
+
+        /* ====================================================
+           RESPONSIVE (écran uniquement : ignoré par DomPDF)
+           ==================================================== */
+
+        @media screen {
+            body { background: #eef1f6; }
+            img { max-width: 100%; }
+
+            /* Aperçu en "feuille" centrée sur grand écran */
+            .page {
+                max-width: 800px;
+                margin: 0 auto;
+                background: #ffffff;
+                box-shadow: 0 2px 12px rgba(0, 0, 0, 0.12);
+                padding-bottom: 10px;
+            }
+
+            /* Le pied de page ne doit pas recouvrir le contenu à l'écran */
+            .footer { position: static; margin-top: 18px; }
+        }
+
+        /* ---------- Tablette ---------- */
+        @media screen and (max-width: 1024px) {
+            .page { max-width: 100%; }
+            .header { padding: 14px 28px; }
+            .content { padding: 14px 28px 0 28px; }
+            .footer { padding: 8px 28px 10px 28px; }
+        }
+
+        /* ---------- Mobile ---------- */
+        @media screen and (max-width: 640px) {
+            body { font-size: 11px; }
+
+            .header { padding: 12px 16px; }
+
+            /* En-tête empilé : logo puis textes */
+            .header table,
+            .header tbody,
+            .header tr,
+            .header td { display: block; width: 100%; }
+
+            .logo-cell { width: 100%; margin-bottom: 8px; }
+            .logo-box { margin: 0 auto; }
+
+            .header-text { padding-left: 0; text-align: center; }
+            .header-text .ministere { font-size: 9px; }
+            .header-text .direction { font-size: 7.5px; }
+            .header-text .nom { font-size: 15px; }
+
+            .content { padding: 12px 16px 0 16px; }
+            .date { text-align: left; }
+
+            .document-title { padding: 8px 12px; }
+            .document-title .grand { font-size: 14px; }
+
+            .destinataire { text-align: left; }
+
+            p { text-align: left; }
+
+            /* Tableaux d'infos */
+            .info td { padding: 5px 8px; word-wrap: break-word; }
+            .info td.label { width: 40%; }
+
+            /* Signature pleine largeur */
+            .signature-table,
+            .signature-table tbody,
+            .signature-table tr,
+            .signature-table td { display: block; width: 100% !important; }
+
+            .signature-box { width: 100%; }
+
+            .footer { padding: 8px 16px 10px 16px; }
+        }
+
+        /* ---------- Très petit écran : libellés au-dessus des valeurs ---------- */
+        @media screen and (max-width: 420px) {
+            .info,
+            .info tbody,
+            .info tr,
+            .info td,
+            .info td.label { display: block; width: 100%; }
+
+            .info tr { margin-bottom: 4px; }
+            .info td.valeur { padding-top: 2px; }
+        }
     </style>
 </head>
 
 <body>
+<div class="page">
 
     <!-- ================= EN-TÊTE ================= -->
 
@@ -238,7 +390,9 @@
                 @endif
 
                 <td class="header-text">
-                    <p class="centre">CENTRE DE RECHERCHE ET D'ESSAI</p>
+                    <p class="ministere">Ministère de l'Enseignement Supérieur, de la Recherche et de l'Innovation</p>
+                    <p class="direction">Direction de l'Innovation, de la Valorisation, de la Propriété Intellectuelle et du Transfert de Technologie</p>
+                    <p class="centre">Centre de Recherche et d'Essais de Diougoup Peulh</p>
                     <p class="nom">CRE DIOUGOUP PEULH</p>
                     <p class="ville">Saint-Louis - Sénégal</p>
                 </td>
@@ -258,40 +412,27 @@
 
         <div class="document-title">
             <p class="petit">LETTRE DE DEMANDE</p>
-            <p class="grand">DEMANDE DE {{ mb_strtoupper($typeDocument) }}</p>
+            <p class="grand">{{ $titreDemande }}</p>
         </div>
 
-        <div class="objet">
-            <strong>Objet :</strong>
-            Demande de délivrance d'un(e) {{ mb_strtolower($typeDocument) }}.
-        </div>
+        <div class="separateur"></div>
 
-        <p>Madame, Monsieur,</p>
+        <!-- ===== INFORMATIONS DE L'APPRENANT ===== -->
 
-        <p>
-            Je soussigné(e), <strong>{{ $demande->prenom }} {{ $demande->nom }}</strong>,
-            né(e) le {{ $dateNaissance }} à {{ $demande->lieu_naissance }},
-            ai l'honneur de solliciter auprès de votre établissement la délivrance
-            de mon {{ mb_strtolower($typeDocument) }}, à la suite de la formation
-            suivie au sein du CRE Diougoup Peulh.
-        </p>
-
-        <!-- ===== I. INFORMATIONS PERSONNELLES ===== -->
-
-        <div class="section-title">I. INFORMATIONS PERSONNELLES DE L'APPRENANT</div>
+        <div class="section-title">INFORMATIONS DE L'APPRENANT</div>
 
         <table class="info">
             <tr>
-                <td class="label">Prénom et nom</td>
-                <td class="valeur">{{ $demande->prenom }} {{ $demande->nom }}</td>
+                <td class="label">Nom</td>
+                <td class="valeur">{{ $demande->nom }}</td>
             </tr>
             <tr>
-                <td class="label">Date de naissance</td>
-                <td class="valeur">{{ $dateNaissance }}</td>
+                <td class="label">Prénom</td>
+                <td class="valeur">{{ $demande->prenom }}</td>
             </tr>
             <tr>
-                <td class="label">Lieu de naissance</td>
-                <td class="valeur">{{ $demande->lieu_naissance }}</td>
+                <td class="label">Date et lieu de naissance</td>
+                <td class="valeur">{{ $dateNaissance }} à {{ $demande->lieu_naissance ?: 'Non renseigné' }}</td>
             </tr>
             <tr>
                 <td class="label">Téléphone</td>
@@ -303,17 +444,35 @@
             </tr>
         </table>
 
-        <!-- ===== II. FORMATION ===== -->
+        <!-- ===== DESTINATAIRE ===== -->
 
-        <div class="section-title">II. INFORMATIONS SUR LA FORMATION SUIVIE</div>
+        <div class="destinataire">
+            <p class="a">À Monsieur <strong>{{ $destinataire }}</strong></p>
+            <p class="fonction">Gestionnaire du Centre de Recherche et d'Essais de Diougoup Peulh</p>
+        </div>
+
+        <!-- ===== OBJET ===== -->
+
+        <div class="objet">
+            <strong>Objet :</strong>
+            <span class="objet-texte">Retrait {{ $typeLower }}</span>
+        </div>
+
+        <p><strong>Monsieur,</strong></p>
+
+        <p>
+            Je viens par la présente solliciter mon {{ $typeLower }} par rapport à la
+            formation que j'ai suivie dans votre Centre de Recherche et d'Essais,
+            placé sous la tutelle du Ministère de l'Enseignement Supérieur et de la Recherche.
+        </p>
+
+        <!-- ===== FORMATION SUIVIE ===== -->
+
+        <div class="section-title">INFORMATIONS SUR LA FORMATION SUIVIE</div>
 
         <table class="info">
             <tr>
-                <td class="label">Formation</td>
-                <td class="valeur"><strong>{{ $demande->formation }}</strong></td>
-            </tr>
-            <tr>
-                <td class="label">Durée</td>
+                <td class="label">Durée de la formation</td>
                 <td class="valeur">{{ $demande->duree_formation ?: 'Non renseignée' }}</td>
             </tr>
             <tr>
@@ -321,19 +480,20 @@
                 <td class="valeur">{{ $demande->periode_formation ?: 'Non renseignée' }}</td>
             </tr>
             <tr>
-                <td class="label">Année académique</td>
-                <td class="valeur">{{ $demande->annee_academique ?: 'Non renseignée' }}</td>
+                <td class="label">Module suivi</td>
+                <td class="valeur"><strong>{{ $modules ?: 'Non renseigné' }}</strong></td>
             </tr>
+            @if (!empty($demande->annee_academique))
+            <tr>
+                <td class="label">Année académique</td>
+                <td class="valeur">{{ $demande->annee_academique }}</td>
+            </tr>
+            @endif
         </table>
 
-        <p style="margin-top: 14px;">
-            Je vous remercie de l'attention portée à ma demande et vous prie
-            de bien vouloir prendre les dispositions nécessaires à son traitement.
-        </p>
-
-        <p>
-            Dans l'attente d'une suite favorable, veuillez agréer,
-            Madame, Monsieur, l'expression de mes salutations respectueuses.
+        <p style="margin-top: 12px;">
+            En espérant une suite favorable à ma requête, veuillez agréer, Monsieur,
+            l'expression de mes sentiments les plus distingués.
         </p>
 
         <!-- ===== SIGNATURE ===== -->
@@ -343,7 +503,7 @@
                 <td></td>
                 <td style="width: 230px;">
                     <div class="signature-box">
-                        <p class="signature-title">Signature de l'apprenant(e)</p>
+                        <p class="signature-title">Le titulaire</p>
                         <div class="signature-space"></div>
                         <p class="signature-name">{{ $demande->prenom }} {{ $demande->nom }}</p>
                     </div>
@@ -356,9 +516,11 @@
     <!-- ================= PIED DE PAGE ================= -->
 
     <div class="footer">
-        <strong>CRE DIOUGOUP PEULH</strong> - Centre de Recherche et d'Essai<br>
+        <strong>CRE DIOUGOUP PEULH</strong> - Centre de Recherche et d'Essais<br>
         Saint-Louis, Sénégal &nbsp;|&nbsp; Document généré automatiquement.
     </div>
+
+</div>
 
 </body>
 </html>

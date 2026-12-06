@@ -30,10 +30,8 @@ class DiplomeAttestationController extends Controller
     }
 
     /**
-     * Informations pour préremplir le formulaire de demande.
-     * Utilisé par l'apprenant connecté.
-     *
-     * Seules les formations TERMINÉES sont proposées.
+     * Informations pour préremplir le formulaire.
+     * Les formations terminées sont proposées.
      */
     public function preRemplissage()
     {
@@ -55,20 +53,26 @@ class DiplomeAttestationController extends Controller
             ], 404);
         }
 
-        // Dernière demande : permet de reprendre le lieu de naissance
-        // déjà saisi (il n'existe pas dans le dossier apprenant).
-        $derniereDemande = DiplomeAttestation::where('apprenant_id', $apprenant->id)
-            ->latest()
-            ->first();
+        $derniereDemande = DiplomeAttestation::where(
+            'apprenant_id',
+            $apprenant->id
+        )->latest()->first();
 
-        // Formations validées ET terminées.
+        // Formations validées et terminées.
         $formations = $this->inscriptionsTerminees($apprenant)
             ->map(fn ($inscription) => [
                 'inscription_id' => $inscription->id,
                 'formation' => $inscription->formation->nom,
                 'duree' => $inscription->formation->duree,
                 'etat_formation' => $inscription->etat_formation,
-                'date_inscription' => optional($inscription->date_inscription)->format('Y-m-d'),
+                'date_inscription' => optional(
+                    $inscription->date_inscription
+                )->format('Y-m-d'),
+
+                // Année académique récupérée depuis created_at.
+                'annee_academique' => optional(
+                    $inscription->created_at
+                )->format('Y'),
             ])
             ->values();
 
@@ -81,7 +85,9 @@ class DiplomeAttestationController extends Controller
                 'raison_blocage' => $raison,
                 'prenom' => $user->prenom,
                 'nom' => $user->nom,
-                'date_naissance' => optional($apprenant->date_naissance)->format('Y-m-d'),
+                'date_naissance' => optional(
+                    $apprenant->date_naissance
+                )->format('Y-m-d'),
                 'lieu_naissance' => $derniereDemande->lieu_naissance ?? '',
                 'telephone' => $apprenant->telephone ?: $user->telephone,
                 'adresse' => $apprenant->adresse,
@@ -92,13 +98,7 @@ class DiplomeAttestationController extends Controller
     }
 
     /**
-     * Un apprenant soumet une demande de diplôme ou d'attestation.
-     * La lettre de demande PDF est générée automatiquement.
-     *
-     * Règles :
-     * - la formation doit être terminée ;
-     * - une seule demande par apprenant (il peut en refaire une
-     *   uniquement si ses demandes précédentes ont été refusées).
+     * Un apprenant soumet une demande.
      */
     public function demande(Request $request)
     {
@@ -138,7 +138,7 @@ class DiplomeAttestationController extends Controller
 
         $raison = $this->raisonBlocage($apprenant);
 
-        // Une seule demande par apprenant
+        // Une seule demande par apprenant.
         if ($raison === 'demande_existante') {
             return response()->json([
                 'success' => false,
@@ -146,7 +146,7 @@ class DiplomeAttestationController extends Controller
             ], 422);
         }
 
-        // La formation doit être terminée
+        // La formation doit être terminée.
         if ($raison === 'formation_non_terminee') {
             return response()->json([
                 'success' => false,
@@ -154,16 +154,24 @@ class DiplomeAttestationController extends Controller
             ], 422);
         }
 
-        // La formation choisie doit être l'une des formations terminées
-        $formationTerminee = $this->inscriptionsTerminees($apprenant)
-            ->contains(fn ($inscription) => $inscription->formation->nom === $validated['formation']);
+        // Retrouver l'inscription correspondant à la formation choisie.
+        $inscriptionTerminee = $this->inscriptionsTerminees($apprenant)
+            ->first(fn ($inscription) =>
+                $inscription->formation->nom === $validated['formation']
+            );
 
-        if (!$formationTerminee) {
+        if (!$inscriptionTerminee) {
             return response()->json([
                 'success' => false,
                 'message' => "La formation choisie n'est pas terminée."
             ], 422);
         }
+
+        // Calcul de l'année académique côté serveur.
+        // On utilise created_at de l'inscription.
+        $validated['annee_academique'] = optional(
+            $inscriptionTerminee->created_at
+        )->format('Y');
 
         $validated['apprenant_id'] = $apprenant->id;
         $validated['date_demande'] = now()->toDateString();
@@ -174,7 +182,9 @@ class DiplomeAttestationController extends Controller
         try {
             $this->genererLettreDemande($demande);
         } catch (\Throwable $e) {
-            Log::error('Erreur génération lettre de demande : ' . $e->getMessage());
+            Log::error(
+                'Erreur génération lettre de demande : ' . $e->getMessage()
+            );
 
             $demande->delete();
 
@@ -193,7 +203,6 @@ class DiplomeAttestationController extends Controller
 
     /**
      * Liste des demandes de l'apprenant connecté.
-     * Indique aussi s'il peut faire une nouvelle demande.
      */
     public function mesDemandes()
     {
@@ -215,7 +224,10 @@ class DiplomeAttestationController extends Controller
             ], 404);
         }
 
-        $demandes = DiplomeAttestation::where('apprenant_id', $apprenant->id)
+        $demandes = DiplomeAttestation::where(
+            'apprenant_id',
+            $apprenant->id
+        )
             ->with('apprenant')
             ->latest()
             ->get();
@@ -231,8 +243,7 @@ class DiplomeAttestationController extends Controller
     }
 
     /**
-     * L'apprenant modifie sa propre demande.
-     * Possible uniquement tant que la demande est "en attente".
+     * Modifier sa propre demande.
      */
     public function modifierDemande(Request $request, string $id)
     {
@@ -254,7 +265,6 @@ class DiplomeAttestationController extends Controller
             ], 404);
         }
 
-        // L'apprenant ne peut modifier que SES propres demandes.
         $demande = DiplomeAttestation::where('id', $id)
             ->where('apprenant_id', $apprenant->id)
             ->firstOrFail();
@@ -284,11 +294,12 @@ class DiplomeAttestationController extends Controller
 
         $demande->update($validated);
 
-        // Régénérer la lettre avec les nouvelles informations.
         try {
             $this->genererLettreDemande($demande->fresh());
         } catch (\Throwable $e) {
-            Log::error('Erreur régénération lettre de demande : ' . $e->getMessage());
+            Log::error(
+                'Erreur régénération lettre de demande : ' . $e->getMessage()
+            );
         }
 
         return response()->json([
@@ -299,10 +310,7 @@ class DiplomeAttestationController extends Controller
     }
 
     /**
-     * Création d'un diplôme ou d'une attestation par l'administration.
-     *
-     * Si un PDF est envoyé, il est téléversé.
-     * Sinon, le PDF officiel est généré automatiquement.
+     * Création d'un document par l'administration.
      */
     public function store(Request $request)
     {
@@ -330,7 +338,6 @@ class DiplomeAttestationController extends Controller
             'fichier_pdf' => 'nullable|file|mimes:pdf|max:10240',
         ]);
 
-        // Le fichier est traité plus bas, pas dans create().
         unset($validated['fichier_pdf']);
 
         $validated['date_demande'] = now()->toDateString();
@@ -342,11 +349,9 @@ class DiplomeAttestationController extends Controller
 
         try {
             if ($request->hasFile('fichier_pdf')) {
-                // Téléversement manuel du PDF.
                 $chemin = $request->file('fichier_pdf')
                     ->store('diplomes', 'public');
             } else {
-                // Génération automatique du PDF officiel.
                 $chemin = $this->genererPdfOfficiel($document);
             }
 
@@ -355,7 +360,9 @@ class DiplomeAttestationController extends Controller
             ]);
 
         } catch (\Throwable $e) {
-            Log::error('Erreur création PDF officiel : ' . $e->getMessage());
+            Log::error(
+                'Erreur création PDF officiel : ' . $e->getMessage()
+            );
 
             if ($chemin) {
                 Storage::disk('public')->delete($chemin);
@@ -381,7 +388,8 @@ class DiplomeAttestationController extends Controller
      */
     public function show(string $id)
     {
-        $demande = DiplomeAttestation::with('apprenant')->findOrFail($id);
+        $demande = DiplomeAttestation::with('apprenant')
+            ->findOrFail($id);
 
         return response()->json([
             'success' => true,
@@ -391,10 +399,6 @@ class DiplomeAttestationController extends Controller
 
     /**
      * Valider ou refuser une demande.
-     *
-     * À la validation, si le numéro ou la date de délivrance ne sont pas
-     * fournis, ils sont générés automatiquement.
-     * Si aucun PDF n'est téléversé, le PDF officiel est généré.
      */
     public function update(Request $request, string $id)
     {
@@ -407,8 +411,10 @@ class DiplomeAttestationController extends Controller
                 'nullable',
                 'string',
                 'max:255',
-                Rule::unique('diplome_attestations', 'numero_document')
-                    ->ignore($document->id)
+                Rule::unique(
+                    'diplome_attestations',
+                    'numero_document'
+                )->ignore($document->id)
             ],
 
             'date_delivrance' => 'nullable|date',
@@ -416,16 +422,16 @@ class DiplomeAttestationController extends Controller
             'fichier_pdf' => 'nullable|file|mimes:pdf|max:10240',
         ]);
 
-        // Le fichier est traité plus bas, pas dans fill().
         unset($validated['fichier_pdf']);
 
-        // Valeurs automatiques si l'administrateur n'a rien saisi.
         if ($validated['statut'] === 'valide') {
-            $validated['numero_document'] = $validated['numero_document']
+            $validated['numero_document'] =
+                $validated['numero_document']
                 ?? $document->numero_document
                 ?? $this->genererNumeroDocument($document);
 
-            $validated['date_delivrance'] = $validated['date_delivrance']
+            $validated['date_delivrance'] =
+                $validated['date_delivrance']
                 ?? $document->date_delivrance
                 ?? now()->toDateString();
         }
@@ -438,12 +444,10 @@ class DiplomeAttestationController extends Controller
         $nouveauFichier = null;
 
         try {
-            // Enregistrer les nouvelles informations.
             $document->fill($validated);
             $document->save();
 
             if ($request->hasFile('fichier_pdf')) {
-                // Téléversement manuel.
                 $nouveauFichier = $request->file('fichier_pdf')
                     ->store('diplomes', 'public');
 
@@ -455,7 +459,6 @@ class DiplomeAttestationController extends Controller
                 $validated['statut'] === 'valide' &&
                 !$document->fichier_pdf
             ) {
-                // Génération automatique si aucun PDF n'existe.
                 $nouveauFichier = $this->genererPdfOfficiel($document);
 
                 $document->update([
@@ -463,7 +466,6 @@ class DiplomeAttestationController extends Controller
                 ]);
             }
 
-            // Supprimer l'ancien PDF uniquement après remplacement réussi.
             if (
                 $ancienFichier &&
                 $document->fichier_pdf !== $ancienFichier
@@ -472,7 +474,9 @@ class DiplomeAttestationController extends Controller
             }
 
         } catch (\Throwable $e) {
-            Log::error('Erreur mise à jour PDF officiel : ' . $e->getMessage());
+            Log::error(
+                'Erreur mise à jour PDF officiel : ' . $e->getMessage()
+            );
 
             if ($nouveauFichier) {
                 Storage::disk('public')->delete($nouveauFichier);
@@ -492,7 +496,7 @@ class DiplomeAttestationController extends Controller
     }
 
     /**
-     * Marquer un diplôme ou une attestation comme retiré.
+     * Marquer un document comme retiré.
      */
     public function marquerRetrait(string $id)
     {
@@ -549,7 +553,6 @@ class DiplomeAttestationController extends Controller
 
     /**
      * Inscriptions validées dont la formation est terminée.
-     * Seules celles-ci donnent droit à une demande de diplôme.
      */
     private function inscriptionsTerminees(Apprenant $apprenant)
     {
@@ -564,23 +567,20 @@ class DiplomeAttestationController extends Controller
     }
 
     /**
-     * Vrai si l'apprenant a déjà une demande active
-     * (en attente, validée ou retirée).
-     * Les demandes refusées ne comptent pas : il peut en refaire une.
+     * Vérifier si l'apprenant a déjà une demande active.
      */
     private function aDejaUneDemande(Apprenant $apprenant): bool
     {
-        return DiplomeAttestation::where('apprenant_id', $apprenant->id)
+        return DiplomeAttestation::where(
+            'apprenant_id',
+            $apprenant->id
+        )
             ->whereIn('statut', ['en_attente', 'valide', 'retire'])
             ->exists();
     }
 
     /**
-     * Raison pour laquelle l'apprenant ne peut pas faire de demande,
-     * ou null s'il peut en faire une.
-     *
-     * - demande_existante : il a déjà une demande
-     * - formation_non_terminee : aucune formation marquée "Terminée"
+     * Raison du blocage éventuel.
      */
     private function raisonBlocage(Apprenant $apprenant): ?string
     {
@@ -596,17 +596,19 @@ class DiplomeAttestationController extends Controller
     }
 
     /**
-     * Générer (ou régénérer) la lettre de demande en PDF.
+     * Générer ou régénérer la lettre de demande en PDF.
      */
-    private function genererLettreDemande(DiplomeAttestation $demande): string
-    {
+    private function genererLettreDemande(
+        DiplomeAttestation $demande
+    ): string {
         $pdf = Pdf::loadView(
             'pdf.diplomes.lettre-demande',
             ['demande' => $demande]
         )->setPaper('a4', 'portrait');
 
         $chemin = $demande->fichier_demande
-            ?: 'demandes_diplomes/lettre_demande_' . $demande->id . '.pdf';
+            ?: 'demandes_diplomes/lettre_demande_'
+                . $demande->id . '.pdf';
 
         Storage::disk('public')->put($chemin, $pdf->output());
 
@@ -622,8 +624,9 @@ class DiplomeAttestationController extends Controller
     /**
      * Générer automatiquement le PDF officiel.
      */
-    private function genererPdfOfficiel(DiplomeAttestation $document): string
-    {
+    private function genererPdfOfficiel(
+        DiplomeAttestation $document
+    ): string {
         $pdf = Pdf::loadView(
             'pdf.document-officiel',
             ['demande' => $document]
@@ -638,11 +641,13 @@ class DiplomeAttestationController extends Controller
 
     /**
      * Générer un numéro de document unique.
-     * Exemple : CRE-DIP-2026-0010
      */
-    private function genererNumeroDocument(DiplomeAttestation $document): string
-    {
-        $prefixe = $document->type_document === 'Diplome' ? 'DIP' : 'ATT';
+    private function genererNumeroDocument(
+        DiplomeAttestation $document
+    ): string {
+        $prefixe = $document->type_document === 'Diplome'
+            ? 'DIP'
+            : 'ATT';
 
         $base = 'CRE-' . $prefixe . '-' . now()->year . '-'
             . str_pad($document->id, 4, '0', STR_PAD_LEFT);
