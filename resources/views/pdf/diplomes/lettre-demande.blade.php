@@ -26,6 +26,9 @@
 
         // Module suivi (valeur par défaut : la formation)
         $modules = $demande->modules ?? $demande->formation;
+
+        // Signature de l'apprenant (Base64 enregistrée en base)
+        $signature = optional(\App\Models\Apprenant::find($demande->apprenant_id))->signature;
     @endphp
 
     <style>
@@ -254,7 +257,12 @@
         }
 
         .signature-space {
-            height: 36px;
+            height: 45px;
+        }
+
+        .signature-image {
+            height: 45px;
+            max-width: 190px;
         }
 
         .signature-name {
@@ -504,7 +512,13 @@
                 <td style="width: 230px;">
                     <div class="signature-box">
                         <p class="signature-title">Le titulaire</p>
-                        <div class="signature-space"></div>
+
+                        @if ($signature && str_starts_with($signature, 'data:image'))
+                            <img src="{{ $signature }}" class="signature-image" alt="Signature">
+                        @else
+                            <div class="signature-space"></div>
+                        @endif
+
                         <p class="signature-name">{{ $demande->prenom }} {{ $demande->nom }}</p>
                     </div>
                 </td>
